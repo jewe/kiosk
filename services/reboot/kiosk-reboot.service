@@ -1,0 +1,6 @@
+[Unit]
+Description=Kiosk: reboot when up longer than MIN_UPTIME_DAYS
+
+[Service]
+Type=oneshot
+ExecStart=/opt/kiosksystem/services/reboot/check.sh

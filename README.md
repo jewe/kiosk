@@ -25,7 +25,7 @@ Manual OS install without autoinstall: install Ubuntu Server, then run `bootstra
 | `core/` | base-OS modules run by `setup.sh` |
 | `display/` | Xorg/openbox session, drivers, screen and touch config |
 | `apps/` | app types: web, nuxt-static, video, slideshow, launcher |
-| `services/` | services with config sections: tunnel, wifi, usb, audio, security, scheduler, telegram, performance, health, updates, persistence |
+| `services/` | services with config sections: tunnel, wifi, usb, audio, security, scheduler, telegram, performance, health, updates, reboot, persistence |
 | `config/` | default config (`kiosk.default.yaml`); validation rules in `lib/config-check.jq` |
 | `bin/` | `kioskctl` |
 | `monitoring/` | collector, status, heartbeat |

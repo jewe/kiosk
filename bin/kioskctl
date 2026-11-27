@@ -345,7 +345,7 @@ status_static_json() {
     jq -c -n --arg device "$(hostname)" --arg version "$ver" --arg os "$os_name" --arg kernel "$kernel" \
         --arg apt "$apt_upgradable" --arg reboot "$reboot_required" --arg behind "$system_behind" \
         --arg mode "$mode" --arg ov "$ov" --arg volfs "$(findmnt -n -o FSTYPE "$KIOSK_DIR" 2>/dev/null | tail -1 || true)" \
-        --argjson services "$(jq -c '{tunnel:(.services.tunnel.enabled // false), usb_action:(.services.usb_action.enabled // false), monitoring:(.services.monitoring.enabled // false), telegram:(.services.telegram.enabled // false), scheduler:(.services.scheduler.enabled // false), health:(.services.health.enabled // false), updates:(.services.updates.enabled // false), wifi:(.network.wifi // [])}' <(yq -c . "$KIOSK_CONFIG" 2>/dev/null || echo '{}'))" \
+        --argjson services "$(jq -c '{tunnel:(.services.tunnel.enabled // false), usb_action:(.services.usb_action.enabled // false), monitoring:(.services.monitoring.enabled // false), telegram:(.services.telegram.enabled // false), scheduler:(.services.scheduler.enabled // false), health:(.services.health.enabled // false), updates:(.services.updates.enabled // false), reboot:(.services.reboot.enabled // false), wifi:(.network.wifi // [])}' <(yq -c . "$KIOSK_CONFIG" 2>/dev/null || echo '{}'))" \
         --argjson apps "$(yq -c '[.apps[]? | {name, type, screen:(.screen // "primary"), geometry:(.geometry // "fullscreen")}]' "$KIOSK_CONFIG" 2>/dev/null || echo '[]')" \
         --argjson extensions "$(yq -c '(.chrome.extensions // []) | length' "$KIOSK_CONFIG" 2>/dev/null || echo 0)" \
         --argjson screens "$screens" \
@@ -388,7 +388,7 @@ status_dynamic_json() {
         --arg wifi "$(nmcli -t -f NAME,DEVICE con show --active 2>/dev/null | grep '^kiosk-\|^onsite' | cut -d: -f1 | paste -sd' ' - || true)" \
         --arg devmode "$([ -f "${KIOSK_STATE}/devmode" ] && echo on || echo off)" \
         --arg schedule "$([ -f "${KIOSK_STATE}/schedule" ] && cat "${KIOSK_STATE}/schedule" || echo "")" \
-        --argjson units "$(for u in kiosk-tunnel.service kiosk-monitor.timer kiosk-telegram.timer kiosk-schedule-on.timer kiosk-health.timer apt-daily-upgrade.timer; do printf '"%s":"%s",' "${u%%.*}" "$(systemctl is-active "$u" 2>/dev/null || true)"; done | sed 's/,$//; s/^/{/; s/$/}/')" \
+        --argjson units "$(for u in kiosk-tunnel.service kiosk-monitor.timer kiosk-telegram.timer kiosk-schedule-on.timer kiosk-health.timer kiosk-reboot.timer apt-daily-upgrade.timer; do printf '"%s":"%s",' "${u%%.*}" "$(systemctl is-active "$u" 2>/dev/null || true)"; done | sed 's/,$//; s/^/{/; s/$/}/')" \
         --argjson apps "$apps" \
         '{ts:(now|todate), uptime:$up, session:$session, ip:$ip, cpu_temp:($temp|tonumber? // null), mem_free_mb:$mem, mem_total_mb:$memtotal,
           disk_free_root_mb:$droot, disk_free_data_mb:$ddata, wifi_active:$wifi, devmode:$devmode, schedule:$schedule, units:$units, apps:$apps}'
@@ -544,7 +544,7 @@ cmd_apply() {
 
     # --- services (each reads its own config section) ---
     local svc
-    for svc in performance audio wifi tunnel usb security scheduler telegram health updates; do
+    for svc in performance audio wifi tunnel usb security scheduler telegram health updates reboot; do
         [ -x "${KIOSK_SYS}/services/${svc}/apply.sh" ] || continue
         "${KIOSK_SYS}/services/${svc}/apply.sh" || { warn "service '$svc' apply failed"; problems=1; }
     done

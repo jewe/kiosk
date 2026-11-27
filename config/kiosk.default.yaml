@@ -113,6 +113,11 @@ services:
     enabled: false           # unattended Ubuntu updates (needs rw mode); Chrome stays pinned
     security_only: true
     reboot: ""               # "03:30" = reboot at that time when a package asks for it; "" = never
+  reboot:
+    enabled: false           # weekly reboot, only when the box has been up longer than min_uptime_days
+    day: mon
+    time: "03:00"
+    min_uptime_days: 5
 
 schedule: {}
   # mon-fri: { on: "07:30", off: "19:00" }

@@ -1,0 +1,10 @@
+[Unit]
+Description=Kiosk: weekly reboot check timer
+
+[Timer]
+OnCalendar=Mon *-*-* 03:00:00
+Persistent=false
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

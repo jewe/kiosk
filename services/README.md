@@ -9,4 +9,5 @@
 - `audio/`: default sink and volume via wpctl (`audio`), applied at every session start.
 - `security/`: usb-storage blacklist (`security.disable_usb_storage`).
 - `scheduler/`: `schedule` → systemd timers `kiosk-schedule-on/off`, actions screen/apps/shutdown, state sync after boot.
+- `reboot/`: weekly reboot (`services.reboot`, default Mon 03:00) when up longer than `min_uptime_days` (5).
 - Each has an `apply.sh` run by `kioskctl apply`.
