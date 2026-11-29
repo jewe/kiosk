@@ -10,8 +10,9 @@ User=kiosk
 Group=kiosk
 Environment=DISPLAY=:0
 Environment=XAUTHORITY=/home/kiosk/.Xauthority
-Environment=XDG_RUNTIME_DIR=/run/user/%U
-Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%U/bus
+# XDG_RUNTIME_DIR and DBUS_SESSION_BUS_ADDRESS of the kiosk user (written by core/02_user.sh). The UID specifier
+# cannot be used here: in a system unit it is the UID of the service manager (0), not the one of User=.
+EnvironmentFile=-/opt/kiosk/state/user.env
 EnvironmentFile=/opt/kiosk/state/apps/%i.env
 RuntimeDirectory=kiosk/%i
 RuntimeDirectoryMode=0700

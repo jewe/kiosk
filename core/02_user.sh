@@ -20,6 +20,11 @@ chown root:root "$KIOSK_DIR" "$KIOSK_DIR/config" "$KIOSK_DIR/logs" "$KIOSK_SECRE
 chmod 0755 "$KIOSK_DIR" "$KIOSK_DIR/config"
 chmod 0700 "$KIOSK_SECRETS"
 
+# runtime dir and session bus of the kiosk user for the app units (they have no PAM session to set them)
+kuid="$(id -u "$KIOSK_USER")"
+printf 'XDG_RUNTIME_DIR=/run/user/%s\nDBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/%s/bus\n' "$kuid" "$kuid" \
+    | write_file "${KIOSK_STATE}/user.env" 0644 || true
+
 ln -sfn "${KIOSK_SYS}/bin/kioskctl" /usr/local/bin/kioskctl
 # the system repo (and the platform repo, e.g. kiosk-pi) are root-owned; let every user run git in them
 # (kioskctl status reads the revision)
