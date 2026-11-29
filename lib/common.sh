@@ -83,18 +83,24 @@ real_root() {
     else return 1; fi
 }
 
+# real_file <path>  → the path of that file on the real root (differs only while the overlay is active)
+real_file() {
+    local rr
+    if overlayroot_active && rr="$(real_root)"; then echo "$rr$1"; else echo "$1"; fi
+}
+
 # run_on_real_root <cmd...>  Runs a command with the real root as /, writable for the duration.
-# /dev /proc /sys /run /boot /boot/efi are bind-mounted so that update-grub works inside.
+# /dev /proc /sys /run /boot /boot/efi /boot/firmware are bind-mounted so that boot loader tools work inside.
 run_on_real_root() {
     local rr rc=0 was_ro=0 m
     if overlayroot_active; then
         rr="$(real_root)" || die "overlay active but the lower root is not mounted"
         if findmnt -n -o OPTIONS "$rr" | grep -q '^ro,\|,ro,\|,ro$\|^ro$'; then was_ro=1; mount -o remount,rw "$rr"; fi
-        for m in /dev /proc /sys /run /boot /boot/efi; do
+        for m in /dev /proc /sys /run /boot /boot/efi /boot/firmware; do
             [ -d "$m" ] && mountpoint -q "$m" && mkdir -p "$rr$m" && mount --bind "$m" "$rr$m"
         done
         chroot "$rr" "$@" || rc=$?
-        for m in /boot/efi /boot /run /sys /proc /dev; do umount -l "$rr$m" 2>/dev/null || true; done
+        for m in /boot/firmware /boot/efi /boot /run /sys /proc /dev; do umount -l "$rr$m" 2>/dev/null || true; done
         sync; [ "$was_ro" = 1 ] && mount -o remount,ro "$rr" 2>/dev/null || true
         return $rc
     else
@@ -116,11 +122,31 @@ has_gpu() {
 }
 
 # --- browser (config: chrome.browser) ---
-# chrome   = Google Chrome (deb from Google), the default.
-# chromium = Chromium (deb from the xtradeb PPA; Ubuntu itself only ships a snap). Same flags, same
-#            policies, but its own binary and its own policy directory.
-kiosk_browser() { case "$(cfg '.chrome.browser' chrome)" in chromium) echo chromium ;; *) echo chrome ;; esac; }
+# chrome   = Google Chrome (deb from Google), the default where the platform has it.
+# chromium = Chromium as a deb (PC: xtradeb PPA, Ubuntu itself only ships a snap; Raspberry Pi: Pi OS repo).
+#            Same flags, same policies, but its own binary and its own policy directory.
+# A browser the platform does not offer (Chrome on ARM) falls back to the platform's first one.
+kiosk_browser() {
+    local want list; want="$(cfg '.chrome.browser' chrome)"
+    read -ra list <<<"$(platform_browsers)"
+    case " ${list[*]} " in *" $want "*) echo "$want" ;; *) echo "${list[0]}" ;; esac
+}
 # browser_bin [chrome|chromium]  /  browser_policy_dir [chrome|chromium]   default: the configured one
 browser_bin()        { [ "${1:-$(kiosk_browser)}" = chromium ] && echo chromium || echo google-chrome-stable; }
 browser_policy_dir() { [ "${1:-$(kiosk_browser)}" = chromium ] && echo /etc/chromium/policies/managed || echo /etc/opt/chrome/policies/managed; }
 browser_version()    { "$(browser_bin)" --version 2>/dev/null | grep -o '[0-9][0-9.]*' | head -1; }
+
+# --- platform hooks (lib/platform.sh): PC defaults, overridden by the platform repo ---
+# shellcheck source=lib/platform.sh
+source "$(dirname "${BASH_SOURCE[0]}")/platform.sh"
+# platform_version → VERSION of the platform repo (empty on a plain PC)
+platform_version() { cat "${KIOSK_PLATFORM_DIR}/VERSION" 2>/dev/null || true; }
+# platform_check_core → 0 when the core is at least the version the platform repo names in REQUIRES
+platform_check_core() {
+    local need have
+    need="$(cat "${KIOSK_PLATFORM_DIR}/REQUIRES" 2>/dev/null)" || return 0
+    have="$(cat "${KIOSK_SYS}/VERSION" 2>/dev/null || echo 0.0.0)"
+    [ "$(printf '%s\n%s\n' "$need" "$have" | sort -V | head -1)" = "$need" ] && return 0
+    warn "platform $(platform_name) $(platform_version) needs kiosk core >= $need, this is $have (git pull in ${KIOSK_SYS})"
+    return 1
+}

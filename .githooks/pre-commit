@@ -3,6 +3,8 @@
 # Activated once per clone with: git config core.hooksPath .githooks
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
+# platform-specific code stays in lib/platform-pc.sh, so features also reach kiosk-pi (Raspberry Pi)
+tools/lint-platform.sh >/dev/null || { tools/lint-platform.sh; exit 1; }
 [ -f VERSION ] || exit 0
 # skip when VERSION is already staged (release.sh) or the commit is a merge
 git diff --cached --quiet -- VERSION || exit 0

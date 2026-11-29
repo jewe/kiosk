@@ -122,8 +122,8 @@ sudo kioskctl mount <mode>; reboot
   data          root read-only overlay, /opt/kiosk persistent (config, secrets, app repos, bench results)
   data+journal  like data, plus the journal on /opt/kiosk/logs/journal
   locked        everything volatile, the device boots to the same state every time
-  The mode is written to the kernel command line via a GRUB drop-in; kioskctl works inside an active
-  overlay through a chroot into the real root. Current mode: kioskctl status.
+  The mode is written to the kernel command line (PC: GRUB drop-in, Raspberry Pi: cmdline.txt); kioskctl works
+  inside an active overlay through a chroot into the real root. Current mode: kioskctl status.
 H
 ;;      wifi) cat <<'H'
 kioskctl wifi status                        wifi device, link, signal, IP
@@ -297,6 +297,7 @@ cmd_version() {
     v="$(cat "${KIOSK_SYS}/VERSION" 2>/dev/null || echo 0.0.0)"
     g="$(git -C "$KIOSK_SYS" describe --always --dirty --tags 2>/dev/null || true)"
     echo "${v}${g:+ (${g})}"
+    [ "$(platform_name)" = pc ] || echo "platform $(platform_name) $(platform_version)"
 }
 
 # OS and update state for status: os_name, kernel, apt_upgradable (from update-notifier, else apt simulation), reboot_required, system_behind
@@ -331,7 +332,7 @@ cmd_status() {
 # ---- static: changes only with an update, a config change or a reboot. Heartbeat sends it once a day. ----
 status_static_json() {
     local os_name kernel apt_upgradable reboot_required system_behind system_fetched ver mode ov screens
-    os_state; ver="$(cmd_version)"; mode="$(persistence_mode)"; ov="$(overlayroot_active && echo yes || echo no)"
+    os_state; ver="$(cmd_version | head -1)"; mode="$(persistence_mode)"; ov="$(overlayroot_active && echo yes || echo no)"
     local bench='{}'
     if ls "${KIOSK_DIR}"/data/bench/*.json >/dev/null 2>&1; then
         bench="$(cat "${KIOSK_DIR}"/data/bench/*.json 2>/dev/null | jq -sc '[.[] | select(.score != null)] | group_by(.test) | map({key: .[0].test, value: (max_by(.ts) | {score, label, ts})}) | from_entries' 2>/dev/null)"
@@ -350,13 +351,16 @@ status_static_json() {
         --argjson extensions "$(yq -c '(.chrome.extensions // []) | length' "$KIOSK_CONFIG" 2>/dev/null || echo 0)" \
         --argjson screens "$screens" \
         --argjson bench "$bench" \
-        '{device:$device, version:$version, os:$os, kernel:$kernel, apt_upgradable:$apt, reboot_required:$reboot, system_behind:$behind,
+        --argjson platform "$(jq -c -n --arg name "$(platform_name)" --arg version "$(platform_version)" --arg info "$(platform_status 2>/dev/null)" \
+            '{name:$name, version:$version, info:($info | split("\n") | map(select(length > 0)))}')" \
+        '{device:$device, version:$version, platform:$platform, os:$os, kernel:$kernel, apt_upgradable:$apt, reboot_required:$reboot, system_behind:$behind,
           persistence:$mode, overlay_active:$ov, data_volume:$volfs, services:$services, apps:$apps, extensions:$extensions, screens:$screens, bench:$bench, ts:(now|todate)}'
 }
 status_static_text() {
     local j; j="$(status_static_json)"
     jq -r '
       "version:      \(.version)\(if (.system_behind|tonumber? // 0) > 0 then " (\(.system_behind) commits behind origin)" else "" end)",
+      (if .platform.name != "pc" then "platform:     \(.platform.name) \(.platform.version)", (.platform.info[] | "  \(.)") else empty end),
       "os:           \(.os), kernel \(.kernel)",
       "updates:      \(.apt_upgradable) packages upgradable\(if .reboot_required == "yes" then ", REBOOT REQUIRED" else "" end)\(if .services.updates then ", unattended on" else "" end)",
       "persistence:  \(.persistence) (root overlay: \(.overlay_active), /opt/kiosk: \(if .data_volume == "" then "dir on root" else .data_volume end))",
@@ -430,6 +434,11 @@ cmd_check() {
         die "$f is not valid YAML (see above; usual causes: a tab instead of spaces, a missing space after ':', unbalanced quotes)"
     fi
     out="$(yq -c . "$f" | jq -r -f "${KIOSK_SYS}/lib/config-check.jq" 2>&1)" || { echo "$out"; die "validator failed"; }
+    # the platform repo validates its own section (platform:)
+    if [ -f "${KIOSK_PLATFORM_DIR}/config-check.jq" ]; then
+        local pout; pout="$(yq -c . "$f" | jq -r -f "${KIOSK_PLATFORM_DIR}/config-check.jq" 2>&1)" || { echo "$pout"; die "platform validator failed"; }
+        out="$(printf '%s\n%s' "$out" "$pout" | sed '/^$/d')"
+    fi
     [ -n "$out" ] && echo "$out"
     if grep -q '^ERROR' <<<"$out"; then echo "config: $(grep -c '^ERROR' <<<"$out") error(s)"; return 1; fi
     echo "config ok: $f$( [ -n "$out" ] && echo " ($(grep -c '^WARN' <<<"$out") warning(s))")"
@@ -453,6 +462,7 @@ cmd_doctor() {
         check "unit template for app '$n' installed" "[ -f /etc/systemd/system/${u%%@*}@.service ]"
         check "app '$n' active"                       "systemctl is-active $u"
     done
+    [ "$(platform_name)" = pc ] || check "platform $(platform_name) fits this core" "platform_check_core"
     check "overlayroot installed"           "command -v overlayroot-chroot"
     if [ "$(persistence_mode)" = rw ]; then check "persistence rw: no overlay" "! overlayroot_active"; else check "persistence $(persistence_mode): overlay active" "overlayroot_active"; fi
     # findmnt lists stacked mounts bottom-up; the last line is the topmost (the overlay in locked mode)
@@ -548,6 +558,11 @@ cmd_apply() {
         [ -x "${KIOSK_SYS}/services/${svc}/apply.sh" ] || continue
         "${KIOSK_SYS}/services/${svc}/apply.sh" || { warn "service '$svc' apply failed"; problems=1; }
     done
+    # services of the platform repo (e.g. Raspberry Pi firmware settings, power supply watch)
+    for svc in "${KIOSK_PLATFORM_DIR}"/services/*/apply.sh; do
+        [ -x "$svc" ] || continue
+        "$svc" || { warn "platform service '$(basename "$(dirname "$svc")")' apply failed"; problems=1; }
+    done
     "${KIOSK_SYS}/monitoring/apply.sh" || { warn "monitoring apply failed"; problems=1; }
 
     # --- persistence: only report, the switch is explicit ---
@@ -642,22 +657,17 @@ cmd_mount() {
     fi
     [ "$mode" = data ] && ! findmnt -n "$KIOSK_DIR" >/dev/null 2>&1 && warn "no volume at $KIOSK_DIR: 'data' behaves like 'locked' (everything is on the overlaid root)"
 
-    # Written to the real root (through the chroot while an overlay is active) and, for update-grub,
-    # also to the live system. /boot is a separate partition, so update-grub works live.
+    # Written to the real root (through the chroot while an overlay is active). The kernel argument that
+    # switches the overlay comes from the platform (PC: rd.overlay via GRUB, Raspberry Pi: overlayroot= in cmdline.txt).
     local script
     # shellcheck disable=SC2016
     script='
         set -e
         mode="$1"; overlay="$2"; journal="$3"; lock="$4"; kdir="$5"; cfgf="$6"; sedexpr="$7"
         echo "$mode" > /etc/kiosk-persistence
-        mkdir -p /etc/default/grub.d /etc/systemd/journald.conf.d
-        if [ "$overlay" = 1 ]; then
-            echo "overlayroot=\"tmpfs\"" > /etc/overlayroot.conf
-            echo "GRUB_CMDLINE_LINUX_DEFAULT=\"\$GRUB_CMDLINE_LINUX_DEFAULT rd.overlay\"" > /etc/default/grub.d/90-kiosk-overlay.cfg
-        else
-            echo "overlayroot=\"\"" > /etc/overlayroot.conf
-            rm -f /etc/default/grub.d/90-kiosk-overlay.cfg
-        fi
+        mkdir -p /etc/systemd/journald.conf.d
+        if [ "$overlay" = 1 ]; then echo "overlayroot=\"tmpfs\"" > /etc/overlayroot.conf
+        else echo "overlayroot=\"\"" > /etc/overlayroot.conf; fi
         if [ "$journal" = 1 ]; then
             printf "[Journal]\nStorage=persistent\n" > /etc/systemd/journald.conf.d/20-kiosk-persistent.conf
             grep -q "/var/log/journal" /etc/fstab || echo "$kdir/logs/journal /var/log/journal none bind 0 0" >> /etc/fstab
@@ -670,14 +680,15 @@ cmd_mount() {
         if [ "$lock" = 1 ]; then ln -sfn /etc/systemd/system/kiosk-locked.service /etc/systemd/system/local-fs.target.wants/kiosk-locked.service
         else rm -f /etc/systemd/system/local-fs.target.wants/kiosk-locked.service; fi
         [ -f "$cfgf" ] && [ ! -h "$cfgf" ] && sed -i -E "$sedexpr" "$cfgf" || true
-        update-grub >/dev/null 2>&1 || echo "WARNING: update-grub failed" >&2
     '
     local sedexpr="/^persistence:/,/^[^ ]/{s/^(  mode:[ ]*)[^ #]+/\\1${mode}/}"
     mkdir -p "$KIOSK_DIR/logs/journal" 2>/dev/null || true
-    # update-grub must run on the real root (grub-probe cannot handle an overlay root)
     run_on_real_root bash -c "$script" _ "$mode" "$overlay" "$journal" "$lock" "$KIOSK_DIR" "$KIOSK_CONFIG" "$sedexpr"
     overlayroot_active && echo "$mode" > /etc/kiosk-persistence
-    # initramfs-tools systems read /etc/overlayroot.conf at boot; dracut systems use the kernel command line
+    local rc=0
+    # shellcheck disable=SC2046
+    platform_cmdline_set overlay $(platform_overlay_args "$([ "$overlay" = 1 ] && echo on || echo off)") || rc=$?
+    [ "$rc" = 2 ] && die "could not write the kernel command line; the mode file says '$mode' but the boot would not follow"
     log "persistence mode set to '$mode'. Reboot to activate."
 }
 
@@ -685,6 +696,10 @@ cmd_update() {
     require_root
     overlayroot_active && die "root is overlaid (mode $(persistence_mode)); run 'kioskctl mount rw' and reboot first"
     git -C "$KIOSK_SYS" pull --ff-only
+    if [ -d "${KIOSK_PLATFORM_DIR}/.git" ]; then
+        git -C "$KIOSK_PLATFORM_DIR" pull --ff-only
+        platform_check_core || die "platform repo needs a newer kiosk core"
+    fi
     "${KIOSK_SYS}/setup.sh"
     # app types already installed get their installer again (new packages, units, policies)
     local t

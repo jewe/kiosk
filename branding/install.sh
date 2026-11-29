@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Plymouth boot splash from a background image, quiet GRUB.
+# Plymouth boot splash from a background image, quiet boot (kernel arguments: platform_splash_setup).
 set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/common.sh"
 LOG_TAG="branding"
@@ -44,10 +44,6 @@ EOT
 update-alternatives --install /usr/share/plymouth/themes/default.plymouth default.plymouth "$theme/kiosk.plymouth" 100 >/dev/null
 update-alternatives --set default.plymouth "$theme/kiosk.plymouth" >/dev/null
 
-if ! grep -q 'splash' /etc/default/grub; then
-    sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT="quiet splash loglevel=3 vt.global_cursor_default=0"/' /etc/default/grub
-    grep -q '^GRUB_TIMEOUT=' /etc/default/grub && sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=1/' /etc/default/grub
-    update-grub
-fi
+platform_splash_setup
 update-initramfs -u
 log "boot splash set from $img"

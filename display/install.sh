@@ -21,26 +21,7 @@ XW
 # --- GPU drivers and tearing fixes ---
 mkdir -p /etc/X11/xorg.conf.d
 rm -f /etc/X11/xorg.conf.d/20-kiosk-*.conf
-if has_gpu nvidia; then
-    log "nvidia GPU detected"
-    apt_install ubuntu-drivers-common
-    if ! dpkg -l 2>/dev/null | grep -q '^ii  nvidia-driver-'; then
-        log "installing recommended nvidia driver"
-        ubuntu-drivers install || warn "nvidia driver install failed; check 'ubuntu-drivers devices'"
-    fi
-    install -m 0644 "${KIOSK_SYS}/display/xorg.conf.d/20-kiosk-nvidia.conf" /etc/X11/xorg.conf.d/
-elif has_gpu amd; then
-    log "AMD GPU detected"
-    install -m 0644 "${KIOSK_SYS}/display/xorg.conf.d/20-kiosk-amdgpu.conf" /etc/X11/xorg.conf.d/
-elif has_gpu intel; then
-    log "Intel GPU detected"
-    apt_install intel-media-va-driver-non-free 2>/dev/null || apt_install intel-media-va-driver
-    apt_install intel-gpu-tools mesa-vulkan-drivers 2>/dev/null || true
-    install -m 0644 "${KIOSK_SYS}/display/xorg.conf.d/20-kiosk-modesetting.conf" /etc/X11/xorg.conf.d/
-else
-    log "no known GPU detected (VM?), using modesetting"
-    install -m 0644 "${KIOSK_SYS}/display/xorg.conf.d/20-kiosk-modesetting.conf" /etc/X11/xorg.conf.d/
-fi
+platform_gpu_setup
 install -m 0644 "${KIOSK_SYS}/display/xorg.conf.d/10-kiosk-serverflags.conf" /etc/X11/xorg.conf.d/
 
 # --- systemd units ---

@@ -11,10 +11,13 @@
 #   CHROME_EXTRA_FLAGS            environment, used by `bench.sh ab`
 # --enable-features= / --disable-features= from all sources are merged into one flag each
 # (Chrome only honours the last occurrence of these two flags).
+# shellcheck source=lib/platform.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../../lib/platform.sh"   # platform_chrome_features (PC: VA-API video decode)
 chrome_flags() {
     local name="$1" profile="$2" f x
-    local -a enable=(VaapiVideoDecodeLinuxGL VaapiIgnoreDriverChecks CanvasOopRasterization)
-    local -a disable=(TranslateUI Translate MediaRouter OptimizationHints)
+    local -a enable=() disable=(TranslateUI Translate MediaRouter OptimizationHints)
+    platform_chrome_features
+    enable+=(CanvasOopRasterization)
     [ -f /opt/kiosk/state/chrome.env ] && source /opt/kiosk/state/chrome.env
     CHROME_ARGS=(
         --user-data-dir="$profile"

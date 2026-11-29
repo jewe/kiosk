@@ -32,7 +32,7 @@ for item in $choice; do
         vscode)
             if ! command -v code >/dev/null; then
                 curl -fsSL https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor -o /usr/share/keyrings/microsoft.gpg
-                echo "deb [arch=amd64 signed-by=/usr/share/keyrings/microsoft.gpg] https://packages.microsoft.com/repos/code stable main" > /etc/apt/sources.list.d/vscode.list
+                echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/microsoft.gpg] https://packages.microsoft.com/repos/code stable main" > /etc/apt/sources.list.d/vscode.list
                 apt-get update; apt_install code
             fi; log "vscode installed" ;;
         mate)   apt_install caja mate-terminal pluma udisks2 gvfs gvfs-backends gvfs-fuse mate-polkit eom; log "mate helpers installed (part of the base setup since 0.2.63; caja mounts USB sticks via udisks2)" ;;

@@ -24,15 +24,17 @@ restarts="$(for u in $(systemctl list-units --plain --no-legend 'kiosk-*@*.servi
     k="${u#kiosk-}"; printf '"%s":%s,' "${k%.service}" "$(systemctl show -p NRestarts --value "$u" 2>/dev/null || echo 0)"; done)"
 restarts="{${restarts%,}}"
 session="$(systemctl is-active kiosk-session.service 2>/dev/null)"
+# platform extras (Raspberry Pi: power supply / throttling state), always an object
+pm="$(platform_metrics 2>/dev/null)"; jq -e 'type == "object"' >/dev/null 2>&1 <<<"$pm" || pm='{}'
 
 line="$(jq -c -n \
     --arg ts "$(date -Is)" --arg host "$(hostname)" --arg session "$session" \
     --argjson cpu_temp "$(num "$cpu_temp")" --argjson gpu_temp "$(num "$gpu_temp")" --argjson gpu_util "$(num "$gpu_util")" \
      --argjson gpu_mhz "$(num "$gpu_mhz")" --argjson fan "$(num "$fan")" --argjson throttle "$(num "$throttle")" --argjson load "$(num "$load")" \
     --argjson mem_pct "$(num "$mem_pct")" --argjson disk_root "$(num "$disk_root")" --argjson disk_data "$(num "$disk_data")" \
-    --argjson uptime "$(num "$uptime_s")" --argjson restarts "$restarts" \
+    --argjson uptime "$(num "$uptime_s")" --argjson restarts "$restarts" --argjson platform "$pm" \
     'def r1: if . == null then null else (. * 10 | round / 10) end;
-     {ts:$ts,host:$host,cpu_temp:($cpu_temp|r1),gpu_temp:($gpu_temp|r1),gpu_util:$gpu_util,gpu_mhz:$gpu_mhz,fan:$fan,throttle:$throttle,load:$load,mem_pct:$mem_pct,disk_root:$disk_root,disk_data:$disk_data,uptime:$uptime,session:$session,restarts:$restarts}')"
+     {ts:$ts,host:$host,cpu_temp:($cpu_temp|r1),gpu_temp:($gpu_temp|r1),gpu_util:$gpu_util,gpu_mhz:$gpu_mhz,fan:$fan,throttle:$throttle,load:$load,mem_pct:$mem_pct,disk_root:$disk_root,disk_data:$disk_data,uptime:$uptime,session:$session,restarts:$restarts} + $platform')"
 
 if [ "${1:-}" = "--log" ]; then
     logger -t kiosk-monitor -- "$line"

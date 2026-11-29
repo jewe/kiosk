@@ -13,7 +13,8 @@ def want_enum($path; $vals): if . != null and (. as $v | $vals | index($v) | not
 def want_interval($path): if . != null and (is_interval | not) then err("\($path) must be like 30s, 5m, 2h") else empty end;
 
 # top level
-unknown("top level"; ["device","display","touch","audio","chrome","performance","apps","network","services","schedule","security","persistence"]),
+unknown("top level"; ["device","display","touch","audio","chrome","performance","apps","network","services","schedule","security","persistence","platform"]),
+# platform: belongs to the platform repo (KIOSK_PLATFORM_DIR/config-check.jq checks it)
 (.device | unknown("device"; ["id"])), (.device.id | want_str("device.id")),
 (.display | unknown("display"; ["background","tearfree","outputs","rotate","splash","cursor"])),
 (.display.rotate | want_enum("display.rotate"; ["normal","left","right","inverted"])),

@@ -4,6 +4,10 @@ Scripts and documentation to turn a bare x86 PC into a long-running Linux kiosk:
 
 Status: implemented and tested on the first device (Lenovo, Intel UHD 730, Ubuntu 26.04.1, Chrome 155): autoinstall, base setup, X11 session, app types web/static/video/slideshow/launcher with per-screen placement, static apps with up to five data repos and Git LFS, Chrome extensions by policy, services (tunnel, WLAN, USB action, audio, scheduler, health checks, unattended updates, performance), monitoring with heartbeat, persistence modes, automated benchmarks, config validation, dev tools. See `docs/architecture.md` for the decisions and `docs/open-questions.md` for what is still open.
 
+## Platforms
+
+The same repo runs on x86 PCs (Ubuntu Server, this README) and on the Raspberry Pi 3/4/5 (Raspberry Pi OS Lite 64-bit) through the platform repo [jewe/kiosk-pi](https://github.com/jewe/kiosk-pi), checked out next to this one at `/opt/kiosk-platform`. Everything that depends on the boot loader, GPU vendor, browser package or distribution is a hook in `lib/platform-pc.sh`; kiosk-pi overrides the hooks and adds its own setup modules and services. New features written against the hooks reach the Pi without a port; `tools/lint-platform.sh` (pre-commit) rejects platform-specific commands elsewhere.
+
 ## Install workflow
 
 1. Install the OS unattended: `autoinstall/make-iso.sh --iso <ubuntu-server.iso> --hostname kiosk-01 --disk /dev/diskN` repacks the stock ISO with the install config and writes it to one USB stick. Boot the PC from it and wait; no keypress needed. (Alternative with two sticks: stock ISO on stick 1, `autoinstall/make-cidata.sh --hostname kiosk-01 --disk /dev/diskN` on stick 2, boot from stick 1 and confirm the autoinstall prompt once.) The one-stick ISO builds and is the intended path; it has not yet been booted on hardware, the two-stick path has.
@@ -21,7 +25,7 @@ Manual OS install without autoinstall: install Ubuntu Server, then run `bootstra
 | Directory | Purpose |
 |---|---|
 | `autoinstall/` | unattended Ubuntu install |
-| `lib/` | shared shell helpers (`common.sh`) |
+| `lib/` | shared shell helpers (`common.sh`), platform hooks (`platform.sh` loader, `platform-pc.sh` for x86/Ubuntu/GRUB) |
 | `core/` | base-OS modules run by `setup.sh` |
 | `display/` | Xorg/openbox session, drivers, screen and touch config |
 | `apps/` | app types: web, nuxt-static, video, slideshow, launcher |

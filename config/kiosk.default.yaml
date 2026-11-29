@@ -63,7 +63,7 @@ apps:
 
 chrome:
   lang: ""                   # browser language, e.g. de or en-US: UI, navigator.language, Accept-Language. empty = system locale
-  browser: chrome            # chrome (Google Chrome) | chromium (deb from the xtradeb PPA, installed by apply)
+  browser: chrome            # chrome (Google Chrome) | chromium (a deb, installed by apply; always chromium on a Raspberry Pi)
   gpu: auto                  # auto | software (--disable-gpu, only for broken drivers)
   cache_size: 2G             # HTTP cache (videos, images, scripts) on the data volume, kept across restarts and
                              # reboots; at most half the free space. 0 = cache in RAM, lost at every start.
