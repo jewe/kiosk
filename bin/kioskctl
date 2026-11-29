@@ -306,7 +306,10 @@ os_state() {
     if [ -f /var/lib/update-notifier/updates-available ]; then
         apt_upgradable="$(grep -o '^[0-9]\+ update' /var/lib/update-notifier/updates-available | head -1 | cut -d' ' -f1)"
     fi
-    [ -n "${apt_upgradable:-}" ] || apt_upgradable="$(timeout 8 apt-get -s -o Debug::NoLocking=true upgrade 2>/dev/null | grep -c '^Inst ' || echo '?')"
+    if [ -z "${apt_upgradable:-}" ]; then
+        # grep -c prints 0 and exits 1 when nothing is upgradable: no "|| echo" here, it would add a second line
+        local sim; sim="$(timeout 8 apt-get -s -o Debug::NoLocking=true upgrade 2>/dev/null)" && apt_upgradable="$(grep -c '^Inst ' <<<"$sim" || true)" || apt_upgradable='?'
+    fi
     reboot_required=no; [ -f /run/reboot-required ] && reboot_required=yes
     system_behind="$(git -c safe.directory='*' -C "$KIOSK_SYS" rev-list --count HEAD..@{u} 2>/dev/null || echo '?')"
     system_fetched="$(stat -c %y "$KIOSK_SYS/.git/FETCH_HEAD" 2>/dev/null | cut -d. -f1 || true)"
