@@ -654,13 +654,14 @@ config_edit_persistent() {
     findmnt -n "$KIOSK_DIR" >/dev/null 2>&1 || return 0
     if [ "$(findmnt -n -o FSTYPE "$KIOSK_DIR" | tail -1)" = overlay ]; then
         dev="$(findmnt -n -o SOURCE "$KIOSK_DIR" | head -1)"; tmp="$(mktemp -d)"
-        if mount "$dev" "$tmp" && mount -o remount,rw "$tmp"; then
-            [ -f "$tmp/config/kiosk.yaml" ] && sed -i -E "$expr" "$tmp/config/kiosk.yaml"
-            sync; mount -o remount,ro "$tmp" || true
+        # -o rw makes the shared superblock writable again (lock-data.sh set it read-only); switching it back can
+        # fail with "busy" while the overlay uses it, which is harmless: the mode switch needs a reboot anyway
+        if mount -o rw "$dev" "$tmp" 2>/dev/null && [ -f "$tmp/config/kiosk.yaml" ] && sed -i -E "$expr" "$tmp/config/kiosk.yaml"; then
+            sync; mount -o remount,ro "$tmp" 2>/dev/null || true
         else
-            warn "could not open the data volume $dev writable: change persistence.mode in kiosk.yaml after the reboot"
+            warn "could not write kiosk.yaml on $dev: set persistence.mode by hand after the reboot"
         fi
-        umount "$tmp" 2>/dev/null; rmdir "$tmp"
+        umount "$tmp" 2>/dev/null; rmdir "$tmp" 2>/dev/null
     fi
     [ -f "$KIOSK_CONFIG" ] && [ ! -h "$KIOSK_CONFIG" ] && sed -i -E "$expr" "$KIOSK_CONFIG"
     return 0
