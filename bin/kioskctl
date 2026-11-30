@@ -645,6 +645,27 @@ cmd_storage() {
     esac
 }
 
+# config_edit_persistent <sed-expr>  Applies a sed edit to kiosk.yaml so that it survives the reboot. The chroot into
+# the real root (run_on_real_root) does not see a separate data volume at /opt/kiosk, so the edit there only covers a
+# plain directory. With a volume: in rw/data mode it is writable live; in locked mode it is the read-only lower layer of
+# the /opt/kiosk RAM overlay, reached through a second, briefly writable mount of the same device.
+config_edit_persistent() {
+    local expr="$1" dev tmp
+    findmnt -n "$KIOSK_DIR" >/dev/null 2>&1 || return 0
+    if [ "$(findmnt -n -o FSTYPE "$KIOSK_DIR" | tail -1)" = overlay ]; then
+        dev="$(findmnt -n -o SOURCE "$KIOSK_DIR" | head -1)"; tmp="$(mktemp -d)"
+        if mount "$dev" "$tmp" && mount -o remount,rw "$tmp"; then
+            [ -f "$tmp/config/kiosk.yaml" ] && sed -i -E "$expr" "$tmp/config/kiosk.yaml"
+            sync; mount -o remount,ro "$tmp" || true
+        else
+            warn "could not open the data volume $dev writable: change persistence.mode in kiosk.yaml after the reboot"
+        fi
+        umount "$tmp" 2>/dev/null; rmdir "$tmp"
+    fi
+    [ -f "$KIOSK_CONFIG" ] && [ ! -h "$KIOSK_CONFIG" ] && sed -i -E "$expr" "$KIOSK_CONFIG"
+    return 0
+}
+
 cmd_mount() {
     require_root
     local mode="${1:-}" overlay=0 journal=0 lock=0
@@ -687,6 +708,7 @@ cmd_mount() {
     local sedexpr="/^persistence:/,/^[^ ]/{s/^(  mode:[ ]*)[^ #]+/\\1${mode}/}"
     mkdir -p "$KIOSK_DIR/logs/journal" 2>/dev/null || true
     run_on_real_root bash -c "$script" _ "$mode" "$overlay" "$journal" "$lock" "$KIOSK_DIR" "$KIOSK_CONFIG" "$sedexpr"
+    config_edit_persistent "$sedexpr"
     overlayroot_active && echo "$mode" > /etc/kiosk-persistence
     local rc=0
     # shellcheck disable=SC2046
