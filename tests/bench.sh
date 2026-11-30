@@ -131,6 +131,9 @@ motionmark_run() {
 
 case "$what" in
     info)
+        # stop the apps here, not inside the block: "{ } | tee" runs in a subshell, whose stopped_units the
+        # EXIT trap never sees (the apps stayed stopped after every bench info)
+        x_ok=0; if x_running 2>/dev/null || xk xset q >/dev/null 2>&1; then x_ok=1; quiet_start; fi
         {
           echo "== gpu";    lspci -nn 2>/dev/null | grep -i 'vga\|3d\|display'
           echo "== renderer"; xk glxinfo -B 2>/dev/null | grep -i 'renderer\|OpenGL version\|Accelerated' || echo "glxinfo failed (X not running?)"
@@ -139,7 +142,7 @@ case "$what" in
           echo "== tearing"; grep -i 'TearFree\|CompositionPipeline' /var/log/Xorg.0.log 2>/dev/null | head -3
           echo "== compositor"; pgrep -a 'picom|compton|xcompmgr' || echo "none (good)"
           echo "== clocks"; clocks
-          echo "== chrome://gpu"; if x_running 2>/dev/null || xk xset q >/dev/null 2>&1; then quiet_start; chrome_gpu_status; else echo "X not running"; fi
+          echo "== chrome://gpu"; if [ "$x_ok" = 1 ]; then chrome_gpu_status; else echo "X not running"; fi
         } | tee "$out/info-$ts.txt" ;;
     gpu)
         command -v glmark2 >/dev/null || apt_install glmark2
